@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PRO Toll System</title>
+
+<style>
+body { font-family: Arial; background:#111; color:white; }
+.container { max-width:700px; margin:auto; padding:15px; }
+input, select, button {
+    width:100%; padding:10px; margin-top:8px;
+}
+button { background:#00c853; border:none; color:white; }
+.exit-btn { background:red; }
+table { width:100%; margin-top:10px; border-collapse:collapse; }
+td, th { border:1px solid #444; padding:6px; text-align:center; }
+.hidden { display:none; }
+</style>
+
+<!-- jsPDF CDN -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+</head>
+
+<body>
+
+<div class="container">
+
+<!-- LOGIN -->
+<div id="login">
+<h2>🔐 Login</h2>
+<input id="user" placeholder="Username">
+<input id="pass" type="password" placeholder="Password">
+<button onclick="login()">Login</button>
+</div>
+
+<!-- MAIN -->
+<div id="main" class="hidden">
+
+<h2>🚧 PRO Toll System</h2>
+
+<input id="vehicle" placeholder="Vehicle No">
+<select id="type">
+<option value="bike">Bike ₹1</option>
+<option value="car">Car ₹2</option>
+<option value="truck">Truck ₹5</option>
+</select>
+
+<button onclick="entry()">Entry</button>
+
+<input id="search" placeholder="Search" onkeyup="display()">
+
+<button onclick="exportCSV()">Export Excel</button>
+
+<table>
+<thead>
+<tr>
+<th>No</th><th>Type</th><th>Entry</th><th>Exit</th><th>Amt</th><th>PDF</th><th>Action</th>
+</tr>
+</thead>
+<tbody id="data"></tbody>
+</table>
+
+<h3 id="total"></h3>
+
+<button onclick="clearData()">Clear All</button>
+
+</div>
+
+</div>
+
+<script>
+
+let records = JSON.parse(localStorage.getItem("tollPro")) || [];
+
+function login(){
+    let u = user.value;
+    let p = pass.value;
+
+    if(u=="admin" && p=="1234"){
+        loginDiv = document.getElementById("login");
+        mainDiv = document.getElementById("main");
+        loginDiv.style.display="none";
+        mainDiv.classList.remove("hidden");
+    } else {
+        alert("Wrong Login");
+    }
+}
+
+function save(){
+    localStorage.setItem("tollPro", JSON.stringify(records));
+    display();
+}
+
+function entry(){
+    if(vehicle.value=="") return alert("Enter Vehicle");
+
+    records.push({
+        v: vehicle.value,
+        t: type.value,
+        en: new Date().toLocaleString(),
+        ex: "",
+        amt: ""
+    });
+
+    vehicle.value="";
+    save();
+}
+
+function exitVehicle(i){
+    let exit = new Date();
+    let entry = new Date(records[i].en);
+
+    let min = (exit-entry)/1000/60;
+
+    let rate = records[i].t=="bike"?1:records[i].t=="truck"?5:2;
+
+    let amt = Math.ceil(min)*rate;
+
+    records[i].ex = exit.toLocaleString();
+    records[i].amt = amt;
+
+    save();
+}
+
+function display(){
+    let s = search.value.toLowerCase();
+    let html="";
+    let total=0;
+
+    records.forEach((r,i)=>{
+        if(r.v.toLowerCase().includes(s)){
+            if(r.amt) total+=r.amt;
+
+            html+=`
+            <tr>
+            <td>${r.v}</td>
+            <td>${r.t}</td>
+            <td>${r.en}</td>
+            <td>${r.ex||"-"}</td>
+            <td>${r.amt||"-"}</td>
+            <td>${r.amt?`<button onclick="pdf(${i})">PDF</button>`:"-"}</td>
+            <td>${r.ex?"Done":`<button class="exit-btn" onclick="exitVehicle(${i})">Exit</button>`}</td>
+            </tr>`;
+        }
+    });
+
+    data.innerHTML=html;
+    totalDiv = document.getElementById("total");
+    totalDiv.innerText="Total ₹ "+total;
+}
+
+function pdf(i){
+    const { jsPDF } = window.jspdf;
+    let doc = new jsPDF();
+
+    let r = records[i];
+
+    doc.text("Toll Receipt", 20, 20);
+    doc.text("Vehicle: "+r.v, 20, 30);
+    doc.text("Type: "+r.t, 20, 40);
+    doc.text("Entry: "+r.en, 20, 50);
+    doc.text("Exit: "+r.ex, 20, 60);
+    doc.text("Amount: ₹"+r.amt, 20, 70);
+
+    doc.save("receipt.pdf");
+}
+
+function exportCSV(){
+    let csv="Vehicle,Type,Entry,Exit,Amount\n";
+
+    records.forEach(r=>{
+        csv+=`${r.v},${r.t},${r.en},${r.ex},${r.amt}\n`;
+    });
+
+    let blob = new Blob([csv], {type:"text/csv"});
+    let a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download="toll.csv";
+    a.click();
+}
+
+function clearData(){
+    if(confirm("Delete All?")){
+        localStorage.removeItem("tollPro");
+        records=[];
+        display();
+    }
+}
+
+display();
+
+</script>
+
+</body>
+</html>
